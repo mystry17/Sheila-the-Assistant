@@ -46,6 +46,10 @@ function track(s, key, at, text) {
   else delete s.timers[key];
 }
 
+// Everyday messages get her cool, cheeky voice, picked at random so she doesn't
+// repeat herself. Serious alerts stay plain and professional.
+function pick(lines) { return lines[Math.floor(Math.random() * lines.length)]; }
+
 async function fireDue(s) {
   for (const k of Object.keys(s.timers)) {
     if (s.timers[k].at <= now()) {
@@ -64,20 +68,28 @@ async function checkTorn(s) {
   s.flyingTo = eta > now() ? countryCode(t.destination) : '';
   s.eta = eta;
   if (eta > now() && !(s.timers.travel && Math.abs(s.timers.travel.at - eta) < 60)) {
-    await send('🛫 Flying to ' + t.destination + '. Lands ' + clock(eta) + ' (in ' + left(eta) + ').');
+    await send('🛫 ' + pick(['Off to ' + t.destination + '. Try to look like you have a plan.',
+      t.destination + ', then. I\'ll keep count while you nap.',
+      'Airborne for ' + t.destination + '. Don\'t expect me to wave.']) +
+      '\nLands ' + clock(eta) + ' (in ' + left(eta) + ').');
   }
-  track(s, 'travel', eta, '✈️ Landed: ' + t.destination + '. Send /next for your next move.');
+  track(s, 'travel', eta, '✈️ Landed: ' + t.destination + '. ' + pick([
+    'Try not to waste it. /next', 'You\'re welcome for the reminder. /next',
+    'Move. Standing around is how people get robbed. /next']));
   track(s, 'preland', eta ? eta - LAND_WARN_MIN * 60 : 0, '🛬 Landing in ' + LAND_WARN_MIN + ' min: ' +
-    t.destination + (t.destination === 'Torn' ? '. Be ready to sell, then vault your cash.'
-      : '. Be ready to buy and fly straight back.'));
+    t.destination + '. ' + (t.destination === 'Torn'
+      ? pick(['Sell, then vault it. In that order.', 'Sell fast. Your pockets are not a vault.'])
+      : pick(['Buy, then leave. No sightseeing.', 'Wallet out, shop, back on the plane.'])));
 
   const cur = (d.education || {}).current;
-  track(s, 'education', cur && cur.until, '🎓 Education course finished.');
+  track(s, 'education', cur && cur.until, '🎓 ' + pick(['Course finished. You\'re almost educated. Pick the next one.',
+    'Class is over. Enrol again before you forget how.']));
 
   await readyAlerts(s, d);
 
   const msgs = (d.notifications || {}).messages || 0;
-  if (msgs > (s.msgs || 0)) await send('✉️ You have ' + msgs + ' unread message(s).');
+  if (msgs > (s.msgs || 0)) await send('✉️ ' + msgs + ' unread message(s). ' + pick(['Someone wants you. Imagine that.',
+    'I don\'t read them for you.', 'Popular today, are we?']));
   s.msgs = msgs;
 
   // The attack log is the reliable source. Event wording is only the backup.
@@ -113,8 +125,8 @@ async function checkTorn(s) {
       const due = e.timestamp + 23 * 3600;
       if (/\boutbid\b|\byour\b.*\bauction\b.*\bsold\b/i.test(text) && due > now()) {
         s.timers['custom_check' + e.id] = { at: due,
-          text: "🧾 Cashier's Check returns to your wallet in about 1 hour. Cash it and vault the money." };
-        await send("🧾 I'll remind you at " + clock(due) + " to cash your Cashier's Check.");
+          text: "🧾 Your Cashier's Check is back in about an hour. Cash it, vault it. Don't get sentimental." };
+        await send("🧾 Money's parked. I'll nag you at " + clock(due) + " to cash that Cashier's Check.");
       }
     }
   }
@@ -139,8 +151,8 @@ async function checkAttacks(s, life) {
   })).filter(a => a.on === me && a.by !== me && a.at >= since && !done.includes(a.id))
     .sort((a, b) => a.at - b.at).slice(-5);
   for (const a of fresh) {
-    await send('🚨 ATTACK\n' + (a.name || 'Someone (stealthed)') + ' attacked you: ' + a.result +
-      '\nAt ' + clock(a.at) + (life ? '\nLife now: ' + life.current + '/' + life.maximum : '') +
+    await send('🚨 ATTACK\n' + (a.name || 'A stealthed player') + ' attacked you.\nResult: ' + a.result +
+      '\nTime: ' + clock(a.at) + (life ? '\nLife now: ' + life.current + '/' + life.maximum : '') +
       (a.by ? (await attackerNote(a.by) || '\nhttps://www.torn.com/profiles.php?XID=' + a.by) : ''), ATTACK_HOURS);
     done.push(a.id);
   }
@@ -157,16 +169,19 @@ async function readyAlerts(s, d) {
   s.full = s.full || {};
   s.cooling = s.cooling || {};
   const bars = d.bars || {}, cd = d.cooldowns || {};
-  for (const [key, text] of [['energy', '⚡ Energy is full. Train at the gym.'],
-      ['nerve', '🔥 Nerve is full. Do your crimes.']]) {
+  for (const [key, text] of [['energy', '⚡ ' + pick(['Energy full. The gym misses you. Barely.',
+        'Energy full. Train, or stay weak. Your call.', 'Full energy, going to waste as we speak.'])],
+      ['nerve', '🔥 ' + pick(['Nerve full. Go commit something.', 'Full nerve. Crime won\'t do itself.',
+        'Nerve full. Behave badly, profitably.'])]]) {
     const b = bars[key];
     if (!b) continue;
     const full = b.current >= b.maximum;
     if (full && !s.full[key]) await send(text + ' ' + b.current + '/' + b.maximum);
     s.full[key] = full;
   }
-  for (const [key, text] of [['drug', '💊 Drug cooldown is over.'],
-      ['booster', '🥤 Booster cooldown is over.']]) {
+  for (const [key, text] of [['drug', '💊 ' + pick(['Drug cooldown over. You may resume your bad habits.',
+        'Drug cooldown is done. Try to look surprised.'])],
+      ['booster', '🥤 ' + pick(['Booster cooldown over. Drink up.', 'Booster cooldown is done. Your move.'])]]) {
     if (cd[key] === undefined) continue;
     if (cd[key] === 0 && s.cooling[key]) await send(text);
     s.cooling[key] = cd[key] > 0;
@@ -182,7 +197,8 @@ function cashWarning(wallet, needed) {
 async function checkVirus(s) {
   const v = (await torn('user/virus')).virus;
   track(s, 'virus', v && v.until,
-    '💻 Virus coding finished' + (v && v.item ? ': ' + v.item.name : '.'));
+    pick(['💻 Virus coding finished', '💻 Your little virus is ready']) +
+      (v && v.item ? ': ' + v.item.name : '.'));
 }
 
 async function checkRent(s) {
@@ -195,7 +211,8 @@ async function checkRent(s) {
     const id = String(p.id);
     if (Number(days) > RENT_WARN_DAYS) { delete s.rent[id]; continue; }
     if (s.rent[id] === Number(days)) continue;
-    await send('🏠 Rent ends in ' + days + ' day(s): ' + ((p.property || {}).name || 'property ' + id));
+    await send('🏠 ' + ((p.property || {}).name || 'Property ' + id) + ': ' + days + ' day(s) of rent left. ' +
+      pick(['Pay up or pack up.', 'Your landlord won\'t ask nicely.', 'Sort it before you\'re sleeping outside.']));
     s.rent[id] = Number(days);
   }
 }
@@ -208,7 +225,7 @@ async function checkBounties(s) {
     const key = [b.lister_id, b.reward, b.valid_until, b.reason].join('|');
     keys.push(key);
     if (seen.includes(key)) continue;
-    await send('🎯 BOUNTY on you: ' + cash(b.reward) + (b.quantity > 1 ? ' x ' + b.quantity : '') +
+    await send('🎯 A bounty has been placed on you: ' + cash(b.reward) + (b.quantity > 1 ? ' x ' + b.quantity : '') +
       '\nFrom: ' + (b.is_anonymous || !b.lister_name ? 'Anonymous' : b.lister_name) +
       (b.reason ? '\nReason: ' + b.reason : '') +
       (b.valid_until ? '\nUntil ' + clock(b.valid_until) : '') +
@@ -268,11 +285,33 @@ async function dailyReport(s) {
   const get = type => parts.find(p => p.type === type).value;
   const date = get('year') + '-' + get('month') + '-' + get('day');
   if (Number(get('hour')) !== REPORT_HOUR || s.reported === date) return;
-  await send(await reportText(s, true));
+  await send(pick(['Morning. Here\'s where you stand.', 'Up already? Read this.']) + '\n\n' + await reportText(s, true));
   s.reported = date;
 }
 
 // Telegram commands, for auctions and anything else
+// What she says before showing something you asked for
+const INTROS = {
+  foreign: ['Shopping list. Try not to buy the souvenirs.', 'Here\'s what\'s worth the airfare.'],
+  best: ['The money runs this way.', 'Ranked by profit. You\'re welcome.'],
+  overnight: ['Sleep. The plane does the work.', 'Something to earn while you snore.'],
+  flights: ['Flight times. No, I can\'t make them shorter.', 'How long you\'ll be stuck in a seat.'],
+  next: ['Since you asked, do this.', 'Pay attention. In this order.'],
+  watching: ['Your little obsessions.', 'Here\'s what I\'m keeping an eye on.'],
+  restocks: ['The receipts.', 'What I\'ve seen so far.'],
+  targets: ['Found you a fair fight. Don\'t embarrass us.', 'Candidates. Check them before you swing.'],
+  level: ['Easy ones. No bragging.', 'Experience, delivered.'],
+  hunt: ['Money with legs.', 'Someone wants these people hurt. Get paid.'],
+  ff: ['Let\'s see who this is.', 'I looked them up.'],
+  report: ['The damage, summarised.', 'Your day, on one page.'],
+  stats: ['You, in numbers.', 'Here. Try not to stare.'],
+  networth: ['Counting your money. Again.', 'Everything you own, such as it is.'],
+  skills: ['Your talents, all of them.', 'What you\'re allegedly good at.'],
+  list: ['On the clock.', 'What you asked me to remember.'],
+  help: ['Fine. Once more, slowly.', 'What I can do. Which is more than you think.']
+};
+let intro = '';             // goes on top of the next message she sends
+
 async function commands(s, updates) {
   for (const u of updates) {
     s.offset = u.update_id + 1;
@@ -281,6 +320,9 @@ async function commands(s, updates) {
     remember(m.message_id, m.date);
     const text = BUTTONS[m.text.trim()] || m.text.trim();
     let r;
+    const asked = text.match(/^\/([a-z]+)/i), name = asked ? asked[1].toLowerCase() : '';
+    intro = INTROS[name === 'start' ? 'help' : name] && !(name === 'ff' && !/\d/.test(text))
+      ? pick(INTROS[name === 'start' ? 'help' : name]) : '';
     if ((r = text.match(/^\/timer\s+((?:\d+\s*[dhm]\s*)+)(.*)$/i))) {
       let secs = 0;
       r[1].replace(/(\d+)\s*([dhm])/gi, (_, n, unit) => {
@@ -288,7 +330,7 @@ async function commands(s, updates) {
       });
       const label = r[2].trim() || 'Timer';
       s.timers['custom' + u.update_id] = { at: m.date + secs, text: '⏰ ' + label };
-      await send('Set: ' + label + ' in ' + left(m.date + secs));
+      await send(pick(['Noted. ', 'Fine, I\'ll remember it. ', 'On the clock. ']) + label + ' in ' + left(m.date + secs));
     } else if (text === '/best') {
       await send(await bestText());
     } else if (text === '/overnight') {
@@ -353,10 +395,10 @@ async function commands(s, updates) {
     } else if (text === '/list') {
       const rows = Object.values(s.timers).sort((a, b) => a.at - b.at)
         .map(x => left(x.at) + ' → ' + x.text);
-      await send(rows.join('\n') || 'No countdowns running.');
+      await send(rows.join('\n') || pick(['No countdowns running. Suspiciously quiet.', 'Nothing on the clock.']));
     } else if (text === '/clear') {
       Object.keys(s.timers).filter(k => k.indexOf('custom') === 0).forEach(k => delete s.timers[k]);
-      await send('Your own timers are cleared.');
+      await send(pick(['Your timers are gone. Forgotten already.', 'Cleared. Your own timers, not your problems.']));
     } else {
       await send('/hunt  bounties you can claim now\n/bountymin 500k  lowest reward\n/bountyff 2  highest fair fight\n/targets  fair fight targets\n/level  leveling targets\n/ff 1234567  check a player\n/filter  wallet filter on or off\n/budget 500k  filter by your own amount\n/history 3  hours before chat messages are deleted\n/foreign  profitable foreign stock\n/watching  your fly-now alerts\n/report  daily summary\n/stats  bars and stats\n/networth  where your money is\n/skills  crime and other skills\n/next  what to do now\n/best  most profitable flights\n/overnight  8 hour sleep picks\n' +
         '/flights  flight times\n/timer 2h30m Auction ends\n/list  show countdowns\n/clear  remove your own timers', 0, true);
@@ -655,7 +697,8 @@ async function flyAlerts(s) {
     if (now() < leave - 60 || now() > leave + 180) continue;
     if (r.alertAt && now() - r.alertAt < Math.max(1800, flight)) continue;
     const sell = worth(await prices(), id);
-    await send('🚨 FLY NOW to ' + PLACES[code][0] + ' for ' + r.name +
+    await send('🚨 FLY NOW to ' + PLACES[code][0] + ' for ' + r.name + '. ' +
+      pick(['Move it.', 'Stop reading and pack.', 'This is your window, not a suggestion.']) +
       '\nRestock likely about ' + clock(at) + (due
         ? ' (sold out ' + clock(r.empty) + ', timed ' + due.n + ' times)'
         : ' (seen that hour on ' + next.days + ' of ' + KEEP_DAYS + ' days)') +
@@ -663,7 +706,7 @@ async function flyAlerts(s) {
       '\nBuy ' + cash(r.cost) + ', sells ' + cash(sell) +
       '\nProfit ' + cash((sell - r.cost) * CAPACITY - fare(code)) + ' for ' + CAPACITY +
       ', bring ' + cash(r.cost * CAPACITY + fare(code)) + (fare(code) ? ' (ticket included)' : '') +
-      '\nThis is an estimate. It can be wrong or sell out.');
+      '\nIt\'s an estimate. Don\'t blame me if the shelf\'s bare.');
     r.alertAt = now();
   }
 }
@@ -697,7 +740,8 @@ async function flightUpdate(s) {
     if (!keys.length) return;
     f = s.inflight = { code: code, eta: s.eta, keys: keys, had: {} };
     keys.forEach(k => { f.had[k] = s.stock[k].q > 0; });
-    await send('🛰 Watching ' + PLACES[code][0] + ' while you fly. Lands ' + clock(s.eta) + '.\n' +
+    await send('🛰 ' + pick(['Sit back. I\'ve got eyes on ', 'You fly, I\'ll spy on ']) + PLACES[code][0] +
+      '. Lands ' + clock(s.eta) + '.\n' +
       keys.map(row).join('\n'));
     return;
   }
@@ -724,7 +768,8 @@ async function flightUpdate(s) {
         ', about ' + cash(qty * gain(k)) + ' profit');
     }
   }
-  await send('🛰 ' + PLACES[code][0] + ' update, landing ' + clock(s.eta) + '\n' + changes.join('\n'));
+  await send('🛰 ' + pick(['Plot twist in ', 'News from ']) + PLACES[code][0] + '. You land ' + clock(s.eta) +
+    '.\n' + changes.join('\n'));
 }
 
 // Fair fight: estimates come from FFScouter, live status from Torn
@@ -1055,6 +1100,7 @@ async function cleanChat(s) {
 const KEYBOARD = 2;         // raise this to send everyone the buttons again
 
 async function send(text, hold, withButtons) {
+  if (intro) { text = intro + '\n\n' + text; intro = ''; }
   const message = { chat_id: CHAT, text: text };
   if (withButtons) {
     message.reply_markup = {
@@ -1112,6 +1158,7 @@ async function tick(s) {
     // Report each new problem once, not every minute. Never echo the keys.
     const text = String(e.message).split(TORN_KEY).join('***').split(TG_TOKEN).join('***');
     console.log(text);
+    intro = '';
     if (s.lastError !== text) await send('Bot problem: ' + text);
     s.lastError = text;
   }
@@ -1202,6 +1249,7 @@ export class Sheila {
     } catch (e) {
       const text = String(e.message).split(TORN_KEY).join('***').split(TG_TOKEN).join('***');
       console.log(text);
+      intro = '';
       if (String(m.chat.id) === CHAT) await send('Bot problem: ' + text);
     } finally {
       keepLog(s);

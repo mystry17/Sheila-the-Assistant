@@ -30,6 +30,8 @@ She only advises. You pull the trigger.
 
 Sheila checks for alerts once a minute. Replies are instant once the webhook is on (step 7 of Setup).
 
+Sheila talks with a cool, cheeky tone, including a short remark before any list. Attack and bounty alerts stay plain.
+
 ## Buttons and commands
 
 | Command | Shows |
