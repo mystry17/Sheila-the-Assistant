@@ -1,0 +1,9 @@
+{
+  "name": "sheila",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "triggers": { "crons": ["* * * * *"] },
+  "durable_objects": { "bindings": [{ "name": "SHEILA", "class_name": "Sheila" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sheila"] }],
+  "observability": { "enabled": true }
+}
