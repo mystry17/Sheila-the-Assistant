@@ -69,7 +69,10 @@ Attack alerts come from your Torn attack log and stay in the chat for 24 hours.
 
 ## API key use (Torn API terms)
 
-Read this before adding your key. You run your own copy, so your keys stay in your own Cloudflare account. The author receives nothing.
+> [!IMPORTANT]
+> Read this before adding your key.
+
+You run your own copy, so your keys stay in your own Cloudflare account. The author receives nothing.
 
 | Data storage | Data sharing | Purpose of use | Key storage & sharing | Key access level |
 |---|---|---|---|---|
@@ -85,7 +88,8 @@ Sheila uses only the official Torn API. She does not scrape pages, make requests
 
 About the accounts: you need Telegram, Torn, GitHub and Cloudflare. Everything can be done in a phone browser.
 
-**This repository may be public. Never put a key, token or passcode in any file, message or screenshot you share.**
+> [!CAUTION]
+> **Never put a key, token or passcode in any file, message or screenshot you share.** A public repository can be read by anyone, including its history. Deleting a file does not remove it. If a key leaks, replace it at once.
 
 ### Step 1: Create the Telegram bot
 
@@ -124,8 +128,8 @@ About the accounts: you need Telegram, Torn, GitHub and Cloudflare. Everything c
 
    | Name | Value |
    |---|---|
-   | `TORN_KEY` | Torn key from step 2 |
    | `TG_TOKEN` | Bot token from step 1 |
+   | `TORN_KEY` | Torn key from step 2 |
    | `PASSCODE` | Any private phrase you choose |
 
 4. Select **Deploy** to apply them.
@@ -164,7 +168,10 @@ Follow the Fair fight section below.
 
 ## Fair fight (optional)
 
-Estimates come from [FFScouter](https://ffscouter.com). FFScouter stores your key and related data until you delete your account, so read its data policy first.
+Estimates come from [FFScouter](https://ffscouter.com).
+
+> [!WARNING]
+> FFScouter stores your key and related data until you delete your account. Read its data policy first.
 
 1. In Torn, create a **separate** API key.
 2. Register that key on ffscouter.com.
