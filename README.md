@@ -1,8 +1,14 @@
 # Sheila
 
-A Telegram assistant for Torn City that runs on Cloudflare Workers.
+<p align="center"><img src="sheila.jpg" alt="Sheila" width="480"></p>
 
-Sheila reads your data through the Torn API, sends alerts and suggests your next move. She never performs actions in the game. You do every move yourself.
+**Meet Sheila.** She runs the back office of your criminal career from a Telegram chat.
+
+While you're away, she watches the clock. She tells you when you've landed, who mugged you, when a bounty lands on your head and when your course is done.
+
+When there's money to make, she does the sums: which foreign items pay best, how much cash to bring, when the shelves may refill and who looks worth attacking.
+
+She only advises. You pull the trigger.
 
 ## Alerts
 
@@ -58,6 +64,20 @@ At Torn, the wallet filter and every "bring" amount include the flight ticket (s
 Attack alerts come from your Torn attack log and stay in the chat for 24 hours.
 
 **Restock timing:** Sheila times how long each item takes to come back after selling out. With 3 or more timings that mostly agree (within 20 minutes), a sold-out item is predicted from that delay; otherwise the same-hour comparison is used. It only helps when the delay is longer than your flight.
+
+## API key use (Torn API terms)
+
+Read this before adding your key. You run your own copy, so your keys stay in your own Cloudflare account. The author receives nothing.
+
+| Data storage | Data sharing | Purpose of use | Key storage & sharing | Key access level |
+|---|---|---|---|---|
+| Persistent in your own Cloudflare account, until you delete the Worker: chat ID, settings, timers, watch list, alert state | Nobody else. Alerts go to your own chat through Telegram | Personal gain: game alerts and trading suggestions | Stored as a Cloudflare secret and used only for automation. Not shared | Limited |
+
+Optional fair fight: the separate `FFS_KEY` and the IDs of players you check are sent to [FFScouter](https://ffscouter.com), which stores the key. Read its terms before turning it on.
+
+Stock data is downloaded from YATA and Prometheus. None of your data or keys is sent to them.
+
+Sheila uses only the official Torn API. She does not scrape pages, make requests to the game site or perform actions for you.
 
 ## Setup
 
@@ -169,6 +189,7 @@ Change these at the top of `worker.js`, then commit.
 ## Files
 
 - `worker.js`: the bot
+- `sheila.jpg`: her picture, shown at the top of this page
 - `wrangler.jsonc`: Cloudflare configuration, including the one-minute schedule
 
 Sheila records restock times and compares the same hour over the previous 3 days. A fly-now alert needs a restock in that hour on at least 2 of them. These are estimates.
