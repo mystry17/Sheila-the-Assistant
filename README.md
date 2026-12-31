@@ -1,4 +1,4 @@
-# Sheila
+# Sheila, the Assistant
 
 <p align="center"><img src="sheila.jpg" alt="Sheila" width="480"></p>
 
