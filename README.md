@@ -10,6 +10,14 @@ When there's money to make, she does the sums: which foreign items pay best, how
 
 She only advises. You pull the trigger.
 
+## Disclaimer
+
+Sheila is an unofficial fan-made tool. She is not made, endorsed or supported by Torn, Telegram, Cloudflare, GitHub or the data providers.
+
+She is provided as is, with no guarantee. Prices, stock, restock times, fair fight figures and alerts can be wrong, late or missing. You make every decision in the game, and the author is not responsible for lost money, items, stats or account action.
+
+You run your own copy and are responsible for keeping your keys safe and for following Torn's rules.
+
 ## Alerts
 
 | Alert | When |
@@ -213,3 +221,7 @@ Upgrades to restock prediction:
 - Show a time window with a confidence level
 - Check predictions against what happened, to show how often they are right
 - Time the arrival by how fast the item sells
+
+## License
+
+Sheila's code is released under the [MIT License](LICENSE).
