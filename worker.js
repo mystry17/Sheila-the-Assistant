@@ -32,6 +32,21 @@ const MENU = [
   ['history', 'Hours before messages are deleted'], ['data', 'Stock history collected'], ['help', 'Bring back the buttons']
 ];
 
+// What she says to someone who has not entered the passcode yet
+const HELLO = 'Hi, I\'m Sheila, or you might recognise me as The Assistant. I watch your Torn account, ' +
+  'flag trouble, time your flights and tell you what\'s worth doing.\n\n' +
+  'I hear someone referred you. Passcode, please. Then let me see what I can do for you.';
+
+// And once the passcode checks out
+function welcome() {
+  return 'Looks like it checks out. Here\'s the menu of my services:\n\n' +
+    MENU.map(m => '/' + m[0] + '  ' + m[1]).join('\n') +
+    '\n\nPlease remember, I am The Assistant, not The Slave, okay? I can guide and navigate you, ' +
+    'not do your bidding. Remember that.';
+}
+
+const isStart = m => Boolean(m && (m.text || '').trim().split(/[\s@]/)[0] === '/start');
+
 async function setMenu() {
   try {
     await tg('setMyCommands', { commands: MENU.map(m => ({ command: m[0], description: m[1] })) });
@@ -462,6 +477,9 @@ async function commands(s, updates) {
       const hours = s.keep === undefined ? KEEP_HOURS : s.keep;
       await send(hours ? '🧹 Chat messages are deleted after ' + hours + ' h. Change with /history 2 or /history off.'
         : '🧹 Auto-delete is off. Turn it on with /history 3.');
+    } else if (isStart(m)) {
+      intro = '';
+      await send(welcome(), 0, true);
     } else if ((r = text.match(/^\/(budget|timer|bountymin|bountyff)$/i))) {
       const how = { budget: '/budget 500k', timer: '/timer 2h30m Auction ends', bountymin: '/bountymin 500k', bountyff: '/bountyff 2' };
       await send('Add a value, like this: ' + how[r[1].toLowerCase()]);
@@ -1428,7 +1446,7 @@ export class Sheila {
     await store.put('chat', CHAT);
     remember(update.message.message_id, update.message.date);
     await setMenu();
-    await send('Sheila is online. Type / to see every command.', 0, true);
+    await send(welcome(), 0, true);
     return s;
   }
 
@@ -1441,7 +1459,10 @@ export class Sheila {
     const m = update.message;
     if (!m) return;
     if (!CHAT) {
-      if ((m.text || '').trim() !== PASSCODE) return;
+      if ((m.text || '').trim() !== PASSCODE) {
+        if (isStart(m)) await tg('sendMessage', { chat_id: m.chat.id, text: HELLO });
+        return;
+      }
       s = Object.assign(await this.claim(update), { webhook: true });
       keepLog(s);
       return store.put('state', s);
@@ -1488,7 +1509,14 @@ export class Sheila {
       if (s && s.webhook) return console.log('Waiting for the passcode in Telegram.');
       const updates = (await tg('getUpdates', {})).result;
       const hello = updates.filter(u => u.message && (u.message.text || '').trim() === PASSCODE).pop();
-      if (!hello) return console.log('Waiting for the passcode in Telegram.');
+      if (!hello) {
+        const start = updates.filter(u => isStart(u.message)).pop();
+        if (start) {
+          await tg('sendMessage', { chat_id: start.message.chat.id, text: HELLO });
+          await tg('getUpdates', { offset: updates[updates.length - 1].update_id + 1 });   // greet once
+        }
+        return console.log('Waiting for the passcode in Telegram.');
+      }
       s = await this.claim(hello);
       s.offset = updates[updates.length - 1].update_id + 1;
       await store.put('state', s);

@@ -147,9 +147,9 @@ About the accounts: you need Telegram, Torn, GitHub and Cloudflare. Everything c
 
 ### Step 6: Link your chat
 
-1. Open your bot in Telegram and tap **Start**.
+1. Open your bot in Telegram and tap **Start**. Sheila introduces herself within 2 minutes.
 2. Send your passcode, exactly as you typed it in Cloudflare.
-3. Wait up to 2 minutes for "Sheila is online". Only this chat can use the bot.
+3. Wait up to 2 minutes for her command menu. Only this chat can use the bot.
 
 ### Step 7: Turn on instant replies
 
