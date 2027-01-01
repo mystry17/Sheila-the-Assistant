@@ -234,16 +234,34 @@ async function checkBounties(s) {
   s.bounties = keys;
 }
 
+// How full the team is. A crime with an empty seat cannot run yet.
+function crimeTeam(c) {
+  const slots = Object.values((c || {}).slots || {});
+  const joined = slots.filter(x => x.user || x.user_id).length;
+  return { total: slots.length, joined: joined, open: slots.length - joined };
+}
+
+function teamNote(c) {
+  const t = crimeTeam(c);
+  return t.total ? t.joined + ' of ' + t.total + ' joined' : '';
+}
+
 async function checkCrime(s) {
   const c = (await torn('user/organizedcrime')).organizedCrime;
   const key = c ? c.id + '|' + c.status : 'none';
   if (s.oc !== undefined && s.oc !== key) {
     await send(c ? '🕵️ Organized crime: ' + c.name + ' is now ' + c.status + '.' +
-        (c.ready_at > now() ? ' Ready ' + clock(c.ready_at) + '.' : '')
+        (c.ready_at > now() && !crimeTeam(c).open ? ' Ready ' + clock(c.ready_at) + '.' : '')
       : '🕵️ You are not in an organized crime. Join one when you can.');
   }
   s.oc = key;
-  track(s, 'oc', c && c.ready_at, c ? '🕵️ ' + c.name +
+  const team = crimeTeam(c), full = c && team.total && !team.open ? c.id : 0;
+  if (full && s.ocShort === c.id) {
+    await send('🕵️ Your ' + c.name + ' team is full (' + teamNote(c) + ').' +
+      (c.ready_at > now() ? ' Ready ' + clock(c.ready_at) + '.' : ' Stay in Torn and out of hospital.'));
+  }
+  s.ocShort = c && team.open ? c.id : 0;
+  track(s, 'oc', c && !team.open && c.ready_at, c ? '🕵️ ' + c.name +
     ' has reached its ready time. Stay in Torn and out of hospital.' : '');
 }
 
@@ -550,7 +568,7 @@ function flightsText() {
 
 // Rules for money and battle stats; you carry out every move yourself
 const NEXT_RESTOCK_HOURS = 3;   // how far ahead /next looks for a watched restock
-const NEXT_OC_HOURS = 6;        // how far ahead /next warns about an organized crime
+const NEXT_OC_HOURS = 6;        // how far ahead /next warns about a full organized crime
 
 // The watched item you would have to leave for soonest
 function nextLeave(s) {
@@ -599,11 +617,23 @@ async function nextMoves(s) {
   }
 
   const oc = (crime || {}).organizedCrime;
-  if (oc && oc.ready_at && oc.ready_at - now() <= NEXT_OC_HOURS * 3600) {
-    add(oc.ready_at > now()
-      ? 'MONEY: organized crime ' + oc.name + ' is ready at ' + clock(oc.ready_at) + ', be in Torn and out of hospital'
-      : 'MONEY: organized crime ' + oc.name + ' has reached its ready time, stay in Torn and out of hospital', oc.name);
-    if (oc.ready_at > now()) must.push(time(oc.ready_at));
+  if (oc) {
+    const team = crimeTeam(oc), mine = Object.values(oc.slots || {})
+      .find(x => me && ((x.user || {}).id || x.user_id) === me.player_id);
+    const label = 'MONEY: organized crime ' + oc.name;
+    if (mine && mine.item_requirement && mine.item_requirement.is_available === false) {
+      add(label + ' needs an item for your role and you do not have it', oc.name, /item/i);
+    }
+    if (team.open) {
+      const soon = oc.expired_at && oc.expired_at > now() && oc.expired_at - now() < 3 * 86400;
+      add(label + ' cannot start yet: ' + teamNote(oc) + ', ' + team.open + ' more needed, so you are free to travel' +
+        (soon ? '. It expires ' + clock(oc.expired_at) : ''), oc.name, ...(soon ? [time(oc.expired_at)] : []));
+    } else if (oc.ready_at && oc.ready_at - now() <= NEXT_OC_HOURS * 3600) {
+      add(oc.ready_at > now()
+        ? label + ' is ready at ' + clock(oc.ready_at) + ', be in Torn and out of hospital'
+        : label + ' is ready to run, stay in Torn and out of hospital', oc.name);
+      if (oc.ready_at > now()) must.push(time(oc.ready_at));
+    }
   }
   const rent = Object.values(s.rent || {});
   if (rent.length) add('Rent runs out in ' + Math.min(...rent) + ' day(s), renew it', /rent/i, String(Math.min(...rent)));
@@ -1169,7 +1199,7 @@ async function statsText() {
   });
   const crime = await part('🕵️ Organized crime', async () => {
     const c = (await torn('user/organizedcrime')).organizedCrime;
-    return c ? c.name + ' (' + c.status + ')' : '';
+    return c ? c.name + ' (' + c.status + (teamNote(c) ? ', ' + teamNote(c) : '') + ')' : '';
   });
   return [bars, battle, work, points, crime].filter(Boolean).join('\n\n');
 }

@@ -25,7 +25,7 @@ You run your own copy and are responsible for keeping your keys safe and for fol
 | Flight departed, landing soon, landed | The landing warning comes 3 minutes before |
 | Attack or mugging | With your life at that moment |
 | Bounty placed on you | Checked every 5 minutes |
-| Organized crime | Status changes, ready time, or no longer in one |
+| Organized crime | Status changes, team now full, ready time (full teams only), or no longer in one |
 | Energy or nerve full | Held while you are flying or abroad |
 | Drug or booster cooldown over | Held while you are flying or abroad |
 | Education and virus coding finished | On completion |
