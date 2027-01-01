@@ -315,10 +315,13 @@ let intro = '';             // goes on top of the next message she sends
 // AI only rewords /next. The code above it picks the moves and the figures.
 const AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 let AI;                     // Cloudflare Workers AI, set up in wrangler.jsonc
-const VOICE = 'You are Sheila, a cool, cheeky personal assistant for the game Torn City. ' +
-  'Turn the list of moves into a short spoken briefing to your boss, under 90 words, plain text, no list, no headings. ' +
-  'Mention every move, in the same order. Copy every figure, place and item name exactly as written. ' +
-  'Add no advice, figures or facts of your own.';
+const VOICE = 'You are Sheila, a cool, cheeky, slightly cold personal assistant for the game Torn City, ' +
+  'talking to your boss. Turn the moves into a spoken briefing of under 160 words, plain text, no list, no headings. ' +
+  'Sound like a person: short sentences, dry teasing, and a quick reaction to the situation. ' +
+  'Start with a capital letter and do not just join the moves with commas. ' +
+  'Tone examples: "Look who finally showed up." "That energy bar is embarrassing." "Try not to spend it all." ' +
+  'Mention every move, in the same order. Copy every figure, time, place, item and player name exactly as written. ' +
+  'Never add advice, figures or facts of your own.';
 const figures = t => (t.match(/\d[\d,]*(\.\d+)?/g) || []).map(x => x.replace(/,/g, '').replace(/\.0+$/, ''));
 
 // Returns null if the AI is unavailable or changed something, so the plain list is sent
@@ -326,11 +329,11 @@ async function inHerWords(moves, must) {
   if (!AI) return null;
   let timer;
   try {
-    const facts = moves.join('\n');
+    const facts = moves.map(m => m.replace(/^(STATS|MONEY): /, '')).join('\n');
     const d = await Promise.race([
       AI.run(AI_MODEL, { messages: [{ role: 'system', content: VOICE }, { role: 'user', content: facts }],
-        max_tokens: 220, temperature: 0.8 }),
-      new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), 10000); })
+        max_tokens: 450, temperature: 0.9 }),
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), 15000); })
     ]);
     const text = String((d && (d.response || (((d.choices || [])[0] || {}).message || {}).content)) || '').trim();
     const said = figures(text), known = figures(facts);
@@ -373,7 +376,7 @@ async function commands(s, updates) {
     } else if (text === '/flights') {
       await send(flightsText());
     } else if (text === '/next') {
-      await send(await nextMoves());
+      await send(await nextMoves(s));
     } else if (text === '/filter') {
       s.budget = BUDGET = BUDGET === 'all' ? undefined : 'all';
       await send(BUDGET === 'all' ? '👛 Wallet filter OFF. Screens show everything.'
@@ -546,30 +549,94 @@ function flightsText() {
 }
 
 // Rules for money and battle stats; you carry out every move yourself
-async function nextMoves() {
-  const d = await torn('user?selections=bars,cooldowns,travel,education');
+const NEXT_RESTOCK_HOURS = 3;   // how far ahead /next looks for a watched restock
+const NEXT_OC_HOURS = 6;        // how far ahead /next warns about an organized crime
+
+// The watched item you would have to leave for soonest
+function nextLeave(s) {
+  let first = null;
+  for (const key of s.watch || []) {
+    const r = (s.stock || {})[key];
+    if (!r) continue;
+    const code = key.split('_')[0], flight = minutes(code) * 60;
+    const due = dueRestock(r);
+    const next = due ? (due.at >= now() + flight - 300 ? due : null) : nextRestock(r, now() + flight - 300);
+    if (!next) continue;
+    const leave = Math.max(now(), next.at + 120 - flight);
+    if (leave - now() <= NEXT_RESTOCK_HOURS * 3600 && (!first || leave < first.leave)) {
+      first = { leave: leave, at: next.at, name: r.name, place: PLACES[code][0] };
+    }
+  }
+  return first;
+}
+
+async function nextMoves(s) {
+  const d = await torn('user?selections=bars,travel,education');
   const eta = (d.travel || {}).arrival_at;
   if (eta > now()) return 'You are flying. Lands ' + clock(eta) + '.';
-  const bars = d.bars || {}, cd = d.cooldowns || {}, moves = [];
-  const e = bars.energy, n = bars.nerve;
-  if (e && e.current >= 10) moves.push('STATS: train at the gym, energy ' + e.current + '/' + e.maximum);
-  if (n && n.current >= n.maximum * 0.5) moves.push('MONEY: do crimes, nerve ' + n.current + '/' + n.maximum);
-  if (cd.drug === 0) moves.push('STATS: drug cooldown is clear (Xanax for more energy, if you use it)');
-  if (cd.booster === 0) moves.push('STATS: booster cooldown is clear');
-  const best = (await trips()).sort((a, b) => b.ppm - a.ppm)[0];
+  // Extras: if one of these cannot be read, the rest still works
+  const quiet = async job => { try { return await job(); } catch (e) { console.log(String(e.message).split(TORN_KEY).join('***')); return null; } };
+  const me = await quiet(() => v1('basic,refills'));
+  const crime = await quiet(() => torn('user/organizedcrime'));
+
+  const bars = d.bars || {}, moves = [], must = [];
+  const add = (text, ...keep) => { moves.push(text); must.push(...keep); };
+  const time = at => new RegExp(clock(at).slice(-5));
+  const status = (me || {}).status || {};
+  const held = /hospital|jail/i.test(status.state || '') && status.until > now();
+  if (held) {
+    add('You are in ' + status.state.toLowerCase() + ' until ' + clock(status.until) +
+      ', so the gym, crimes and flying wait', /hospital|jail/i, time(status.until));
+  }
+  const e = bars.energy, n = bars.nerve, refills = (me || {}).refills || {};
+  if (!held && e && e.current >= 10) add('STATS: train at the gym, energy ' + e.current + '/' + e.maximum, /gym/i);
+  if (!held && n && n.current >= n.maximum * 0.5) add('MONEY: do crimes, nerve ' + n.current + '/' + n.maximum, /crime/i);
+  if (e && refills.energy_refill_used === false && e.current <= e.maximum * 0.25) {
+    add('STATS: energy refill not used today (it costs points)', /energy refill|refill/i);
+  }
+  if (n && refills.nerve_refill_used === false && n.current <= n.maximum * 0.25) {
+    add('MONEY: nerve refill not used today (it costs points)', /nerve/i, /refill/i);
+  }
+
+  const oc = (crime || {}).organizedCrime;
+  if (oc && oc.ready_at && oc.ready_at - now() <= NEXT_OC_HOURS * 3600) {
+    add(oc.ready_at > now()
+      ? 'MONEY: organized crime ' + oc.name + ' is ready at ' + clock(oc.ready_at) + ', be in Torn and out of hospital'
+      : 'MONEY: organized crime ' + oc.name + ' has reached its ready time, stay in Torn and out of hospital', oc.name);
+    if (oc.ready_at > now()) must.push(time(oc.ready_at));
+  }
+  const rent = Object.values(s.rent || {});
+  if (rent.length) add('Rent runs out in ' + Math.min(...rent) + ' day(s), renew it', /rent/i, String(Math.min(...rent)));
+
+  let link = '';
+  // Only with fair fight data, so that nobody far stronger is suggested
+  if (!held && !s.away && FFS_KEY) {
+    const hit = ((await quiet(() => findBounties(s, 6))) || [])[0];
+    if (hit) {
+      add('MONEY: bounty of ' + cash(hit.b.reward) + ' on ' + hit.b.target_name + ', fair fight ' +
+        hit.b.est.fair_fight.toFixed(2) + 'x, first come first served', hit.b.target_name, cash(hit.b.reward));
+      link = '\n\n' + hit.b.target_name + ': ' + profileLink(hit.b.target_id);
+    }
+  }
+  const soon = held || s.away ? null : nextLeave(s);
+  if (soon) {
+    add('MONEY: leave for ' + soon.place + ' about ' + clock(soon.leave) + ' for ' + soon.name +
+      ', restock likely ' + clock(soon.at) + ' (an estimate)', soon.place, soon.name, time(soon.leave));
+  }
+  const best = held ? null : (await trips()).sort((a, b) => b.ppm - a.ppm)[0];
   if (best) {
-    moves.push('MONEY: then fly to ' + PLACES[best.key][0] + ' for ' + best.qty + ' x ' + best.item +
-      ', about ' + cash(best.profit) + ' profit, bring ' + cash(best.outlay));
+    add('MONEY: ' + (soon ? 'or, going now, ' : 'then ') + 'fly to ' + PLACES[best.key][0] + ' for ' + best.qty + ' x ' + best.item +
+      ', about ' + cash(best.profit) + ' profit, bring ' + cash(best.outlay),
+      PLACES[best.key][0], best.item, String(best.qty), cash(best.profit), cash(best.outlay));
   }
   const cur = (d.education || {}).current;
-  if (!cur || cur.until <= now()) moves.push('Start an education course');
-  const must = [[/gym/, /gym/i], [/crimes/, /crime/i], [/drug/, /drug|xanax/i], [/booster/, /booster/i],
-    [/education/, /education|course/i]].filter(x => moves.some(m => x[0].test(m))).map(x => x[1]);
-  if (best) must.push(PLACES[best.key][0], best.item, String(best.qty), cash(best.profit), cash(best.outlay));
-  const spoken = moves.length ? await inHerWords(moves, must) : null;
+  if (!cur || cur.until <= now()) add('Start an education course', /education|course/i);
+
+  if (!moves.length) return 'Nothing needs you right now.';
+  const spoken = await inHerWords(moves, must);
   if (spoken) intro = '';
   return (spoken || moves.map((m, i) => (i + 1) + '. ' + m).join('\n')) +
-    (best ? cashWarning(lastWallet, best.outlay) : '');
+    (best ? cashWarning(lastWallet, best.outlay) : '') + link;
 }
 
 // Foreign stock list, restock learning and "fly now" alerts
@@ -923,7 +990,7 @@ async function targets(kind) {
 const BOUNTY_MIN = 20000;    // lowest reward shown, change with /bountymin
 const BOUNTY_FF = 2.5;       // highest fair fight shown, change with /bountyff
 
-async function bountyHunt(s) {
+async function findBounties(s, limit) {
   const min = s.bmin || BOUNTY_MIN, maxFF = s.bff || BOUNTY_FF;
   const pages = await Promise.all([0, 100, 200].map(offset => torn('torn/bounties?limit=100&offset=' + offset)));
   const byTarget = new Map();   // one row for each target, with the biggest reward
@@ -935,7 +1002,6 @@ async function bountyHunt(s) {
     }
   }
   let list = Array.from(byTarget.values()).sort((a, b) => b.reward - a.reward);
-  const title = '💵 Bounties from ' + cash(min) + (FFS_KEY ? ', fair fight up to ' + maxFF + 'x' : '');
 
   if (FFS_KEY && list.length) {
     list = list.slice(0, 200);
@@ -947,13 +1013,20 @@ async function bountyHunt(s) {
   }
 
   const found = [];
-  for (let i = 0; i < list.length && i < 24 && found.length < 6; i += 6) {
+  for (let i = 0; i < list.length && i < limit && found.length < 6; i += 6) {
     const batch = list.slice(i, i + 6);
     const live = await Promise.all(batch.map(b => player(b.target_id).catch(() => null)));
     batch.forEach((b, k) => {
       if (live[k] && live[k].status.state === 'Okay' && found.length < 6) found.push({ b: b, p: live[k] });
     });
   }
+  return found;
+}
+
+async function bountyHunt(s) {
+  const min = s.bmin || BOUNTY_MIN, maxFF = s.bff || BOUNTY_FF;
+  const found = await findBounties(s, 24);
+  const title = '💵 Bounties from ' + cash(min) + (FFS_KEY ? ', fair fight up to ' + maxFF + 'x' : '');
   if (!found.length) return title + '\nNobody available right now. Try again, or change /bountymin or /bountyff.';
   return title + '\n\n' + found.map(f => cash(f.b.reward) + (f.b.quantity > 1 ? ' x ' + f.b.quantity : '') +
     ', ' + f.b.target_name + ', level ' + f.b.target_level +

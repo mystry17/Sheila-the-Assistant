@@ -44,7 +44,7 @@ Sheila talks with a cool, cheeky tone, including a short remark before any list.
 
 | Command | Shows |
 |---|---|
-| `/next` | What to do now, as a short briefing written by AI |
+| `/next` | What to do now (gym, crimes, refills, organized crime, rent, bounty, watched restocks, best flight), as a short briefing written by AI |
 | `/foreign` | Profitable foreign stock: profit is the higher of sell or market price, minus buy price. Highest trip profit first, sold-out items last, and only your destination's items while you fly there |
 | `/filter` | Wallet filter on or off (on by default) |
 | `/budget 500k` | Filter by your own amount instead of your wallet |
@@ -85,7 +85,7 @@ You run your own copy, so your keys stay in your own Cloudflare account. The aut
 
 | Data storage | Data sharing | Purpose of use | Key storage & sharing | Key access level |
 |---|---|---|---|---|
-| Persistent in your own Cloudflare account, until you delete the Worker: chat ID, settings, timers, watch list, alert state, 90 days of public stock history | Alerts go to your own chat through Telegram. `/next` sends your suggested moves (energy, nerve, cooldowns, trip) to Cloudflare Workers AI in your own account, without any keys. Nobody else | Personal gain: game alerts and trading suggestions | Stored as a Cloudflare secret and used only for automation. Not shared | Limited |
+| Persistent in your own Cloudflare account, until you delete the Worker: chat ID, settings, timers, watch list, alert state, 90 days of public stock history | Alerts go to your own chat through Telegram. `/next` sends your suggested moves (energy, nerve, crimes, rent, trip, and any suggested bounty target) to Cloudflare Workers AI in your own account, without any keys. Nobody else | Personal gain: game alerts and trading suggestions | Stored as a Cloudflare secret and used only for automation. Not shared | Limited |
 
 Optional fair fight: the separate `FFS_KEY` and the IDs of players you check are sent to [FFScouter](https://ffscouter.com), which stores the key. Read its terms before turning it on.
 
@@ -191,7 +191,7 @@ Delete the key in Torn to revoke access.
 
 ## AI wording
 
-`/next` is worded by an AI model on Cloudflare Workers AI. The code picks the moves and figures. If the AI is unavailable, slow, or leaves out or invents a figure, Sheila sends the plain list. The free allowance of 10,000 Neurons a day is about 250 replies (estimate) and resets at 00:00 UTC.
+`/next` is worded by an AI model on Cloudflare Workers AI. The code picks the moves and figures. If the AI is unavailable, slow, or leaves out or invents a figure, Sheila sends the plain list. The free allowance of 10,000 Neurons a day is about 150 replies (estimate) and resets at 00:00 UTC.
 
 ## Settings
 
