@@ -44,7 +44,7 @@ Sheila talks with a cool, cheeky tone, including a short remark before any list.
 
 | Command | Shows |
 |---|---|
-| `/next` | What to do now |
+| `/next` | What to do now, as a short briefing written by AI |
 | `/foreign` | Profitable foreign stock: profit is the higher of sell or market price, minus buy price. Highest trip profit first, sold-out items last, and only your destination's items while you fly there |
 | `/filter` | Wallet filter on or off (on by default) |
 | `/budget 500k` | Filter by your own amount instead of your wallet |
@@ -53,6 +53,7 @@ Sheila talks with a cool, cheeky tone, including a short remark before any list.
 | `/level` | High-level, weaker, inactive players for experience |
 | `/ff 1234567` | Fair fight and status of one player (ID or profile link) |
 | `/hunt` | Bounties on players you can attack now, highest reward first |
+| `/data` | How much stock history has been collected |
 | `/history 2` | Delete chat messages after 2 hours (default 3, up to 47, `off` to keep them) |
 | `/bountymin 500k` | Lowest bounty shown (default $20,000) |
 | `/bountyff 2` | Highest fair fight shown (default 2.5x) |
@@ -84,7 +85,7 @@ You run your own copy, so your keys stay in your own Cloudflare account. The aut
 
 | Data storage | Data sharing | Purpose of use | Key storage & sharing | Key access level |
 |---|---|---|---|---|
-| Persistent in your own Cloudflare account, until you delete the Worker: chat ID, settings, timers, watch list, alert state | Nobody else. Alerts go to your own chat through Telegram | Personal gain: game alerts and trading suggestions | Stored as a Cloudflare secret and used only for automation. Not shared | Limited |
+| Persistent in your own Cloudflare account, until you delete the Worker: chat ID, settings, timers, watch list, alert state, 90 days of public stock history | Alerts go to your own chat through Telegram. `/next` sends your suggested moves (energy, nerve, cooldowns, trip) to Cloudflare Workers AI in your own account, without any keys. Nobody else | Personal gain: game alerts and trading suggestions | Stored as a Cloudflare secret and used only for automation. Not shared | Limited |
 
 Optional fair fight: the separate `FFS_KEY` and the IDs of players you check are sent to [FFScouter](https://ffscouter.com), which stores the key. Read its terms before turning it on.
 
@@ -188,12 +189,17 @@ Estimates come from [FFScouter](https://ffscouter.com).
 
 Delete the key in Torn to revoke access.
 
+## AI wording
+
+`/next` is worded by an AI model on Cloudflare Workers AI. The code picks the moves and figures. If the AI is unavailable, slow, or leaves out or invents a figure, Sheila sends the plain list. The free allowance of 10,000 Neurons a day is about 250 replies (estimate) and resets at 00:00 UTC.
+
 ## Settings
 
 Change these at the top of `worker.js`, then commit.
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `AI_MODEL` | Llama 3.3 70B | Model that words `/next` |
 | `CAPACITY` | 18 | Items carried per trip |
 | `TICKET` | `airstrip` | `standard`, `airstrip`, `wlt` or `business` |
 | `SPARE_CASH` | 500000 | Spare cash that triggers a vault warning |
@@ -220,7 +226,15 @@ Upgrades to restock prediction:
 - Compare selling speed as well as restock hour, allowing for community events
 - Show a time window with a confidence level
 - Check predictions against what happened, to show how often they are right
+- Forecasting, once enough history is collected (recorded silently for 90 days, see `/data`)
 - Time the arrival by how fast the item sells
+
+Chat with Sheila using an AI model:
+
+- Answer typed questions in her own voice, using your current stats and stock data
+- `/next` is already worded by Cloudflare Workers AI; typed chat would come next
+- Chat only: alerts and figures stay as they are, and she still never plays for you
+- Disclose the AI in the API key table before release
 
 ## License
 

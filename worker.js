@@ -312,6 +312,41 @@ const INTROS = {
 };
 let intro = '';             // goes on top of the next message she sends
 
+// AI only rewords /next. The code above it picks the moves and the figures.
+const AI_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+let AI;                     // Cloudflare Workers AI, set up in wrangler.jsonc
+const VOICE = 'You are Sheila, a cool, cheeky personal assistant for the game Torn City. ' +
+  'Turn the list of moves into a short spoken briefing to your boss, under 90 words, plain text, no list, no headings. ' +
+  'Mention every move, in the same order. Copy every figure, place and item name exactly as written. ' +
+  'Add no advice, figures or facts of your own.';
+const figures = t => (t.match(/\d[\d,]*(\.\d+)?/g) || []).map(x => x.replace(/,/g, '').replace(/\.0+$/, ''));
+
+// Returns null if the AI is unavailable or changed something, so the plain list is sent
+async function inHerWords(moves, must) {
+  if (!AI) return null;
+  let timer;
+  try {
+    const facts = moves.join('\n');
+    const d = await Promise.race([
+      AI.run(AI_MODEL, { messages: [{ role: 'system', content: VOICE }, { role: 'user', content: facts }],
+        max_tokens: 220, temperature: 0.8 }),
+      new Promise((_, no) => { timer = setTimeout(() => no(new Error('too slow')), 10000); })
+    ]);
+    const text = String((d && (d.response || (((d.choices || [])[0] || {}).message || {}).content)) || '').trim();
+    const said = figures(text), known = figures(facts);
+    const ok = text && said.every(x => known.includes(x)) &&
+      must.every(m => m instanceof RegExp ? m.test(text)
+        : /^\$?\d/.test(m) ? said.includes(figures(m)[0]) : text.toLowerCase().includes(m.toLowerCase()));
+    if (!ok) console.log('AI reply not used: ' + text.slice(0, 300));
+    return ok ? text : null;
+  } catch (e) {
+    console.log('AI not available: ' + e.message);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function commands(s, updates) {
   for (const u of updates) {
     s.offset = u.update_id + 1;
@@ -384,6 +419,9 @@ async function commands(s, updates) {
       const hours = s.keep === undefined ? KEEP_HOURS : s.keep;
       await send(hours ? '🧹 Chat messages are deleted after ' + hours + ' h. Change with /history 2 or /history off.'
         : '🧹 Auto-delete is off. Turn it on with /history 3.');
+    } else if (text === '/data') {
+      await send(s.recorded ? '🗃 ' + s.recorded + ' stock events recorded since ' + new Date(s.since * 1000).toISOString().slice(0, 10) + '. The last ' + HISTORY_DAYS + ' days are kept.'
+        : '🗃 Nothing recorded yet. Give it a few minutes.');
     } else if (text === '/report') {
       await send(await reportText(s, false));
     } else if (text === '/stats') {
@@ -400,7 +438,7 @@ async function commands(s, updates) {
       Object.keys(s.timers).filter(k => k.indexOf('custom') === 0).forEach(k => delete s.timers[k]);
       await send(pick(['Your timers are gone. Forgotten already.', 'Cleared. Your own timers, not your problems.']));
     } else {
-      await send('/hunt  bounties you can claim now\n/bountymin 500k  lowest reward\n/bountyff 2  highest fair fight\n/targets  fair fight targets\n/level  leveling targets\n/ff 1234567  check a player\n/filter  wallet filter on or off\n/budget 500k  filter by your own amount\n/history 3  hours before chat messages are deleted\n/foreign  profitable foreign stock\n/watching  your fly-now alerts\n/report  daily summary\n/stats  bars and stats\n/networth  where your money is\n/skills  crime and other skills\n/next  what to do now\n/best  most profitable flights\n/overnight  8 hour sleep picks\n' +
+      await send('/hunt  bounties you can claim now\n/bountymin 500k  lowest reward\n/bountyff 2  highest fair fight\n/targets  fair fight targets\n/level  leveling targets\n/ff 1234567  check a player\n/filter  wallet filter on or off\n/budget 500k  filter by your own amount\n/history 3  hours before chat messages are deleted\n/data  stock history collected so far\n/foreign  profitable foreign stock\n/watching  your fly-now alerts\n/report  daily summary\n/stats  bars and stats\n/networth  where your money is\n/skills  crime and other skills\n/next  what to do now\n/best  most profitable flights\n/overnight  8 hour sleep picks\n' +
         '/flights  flight times\n/timer 2h30m Auction ends\n/list  show countdowns\n/clear  remove your own timers', 0, true);
     }
   }
@@ -525,7 +563,12 @@ async function nextMoves() {
   }
   const cur = (d.education || {}).current;
   if (!cur || cur.until <= now()) moves.push('Start an education course');
-  return moves.map((m, i) => (i + 1) + '. ' + m).join('\n') +
+  const must = [[/gym/, /gym/i], [/crimes/, /crime/i], [/drug/, /drug|xanax/i], [/booster/, /booster/i],
+    [/education/, /education|course/i]].filter(x => moves.some(m => x[0].test(m))).map(x => x[1]);
+  if (best) must.push(PLACES[best.key][0], best.item, String(best.qty), cash(best.profit), cash(best.outlay));
+  const spoken = moves.length ? await inHerWords(moves, must) : null;
+  if (spoken) intro = '';
+  return (spoken || moves.map((m, i) => (i + 1) + '. ' + m).join('\n')) +
     (best ? cashWarning(lastWallet, best.outlay) : '');
 }
 
@@ -579,6 +622,38 @@ function worth(items, id) {
 const KEEP_DAYS = 3;     // previous days that are compared
 const NEED_DAYS = 2;     // days that must agree before a prediction
 
+// Long-term stock history for forecasting later, one stored list for each day.
+// Row: [type, item, time, seconds since previous report, quantity, ...]
+// r = restocked, t = topped up, s = sold out (with what each method predicted)
+const HISTORY_DAYS = 90;
+let history = [];
+
+function noteStock(old, key, u, q) {
+  if (old.q === null) return;
+  const seen = u - old.u;
+  if (q === 0 && old.q > 0) {
+    const byHour = nextRestock(old, u), g = usualGap(old);
+    history.push(['s', key, u, seen, 0, byHour ? byHour.at : 0, g && g.steady ? u + g.mid : 0]);
+  } else if (q > old.q) {
+    history.push([old.q === 0 ? 'r' : 't', key, u, seen, q, old.q]);
+  }
+}
+
+// A failure here must never stop the bot
+async function saveHistory(store, s) {
+  if (!history.length) return;
+  const rows = history.splice(0);
+  const day = n => 'hist_' + new Date((now() - n * 86400) * 1000).toISOString().slice(0, 10);
+  try {
+    await store.put(day(0), ((await store.get(day(0))) || []).concat(rows));
+    for (let n = HISTORY_DAYS; n < HISTORY_DAYS + 7; n++) await store.delete(day(n));
+    s.recorded = (s.recorded || 0) + rows.length;
+    s.since = s.since || now();
+  } catch (e) {
+    console.log('History not saved: ' + e.message);
+  }
+}
+
 async function recordStock(s) {
   const stocks = await yata();
   s.stock = s.stock || {};
@@ -600,6 +675,7 @@ async function recordStock(s) {
         if (old.q === 0 && empty && close) gaps = gaps.concat(u - empty).slice(-GAPS_KEPT);
         empty = undefined;
       }
+      noteStock(old, key, u, q);
       s.stock[key] = { u: u, q: q, cost: i.cost, name: i.name, log: log, empty: empty, gaps: gaps,
         alertAt: old.alertAt };
     }
@@ -1212,6 +1288,7 @@ export class Sheila {
     FFS_KEY = (this.env.FFS_KEY || '').trim();
     TG_TOKEN = (this.env.TG_TOKEN || '').trim();
     PASSCODE = (this.env.PASSCODE || '').trim();
+    AI = this.env.AI;
     return Boolean(TORN_KEY && TG_TOKEN && PASSCODE);
   }
 
@@ -1301,6 +1378,7 @@ export class Sheila {
         console.log(String(e.message).split(TG_TOKEN).join('***'));
       }
     } finally {
+      await saveHistory(store, s);
       keepLog(s);
       await store.put('state', s);
     }
