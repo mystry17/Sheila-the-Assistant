@@ -97,7 +97,7 @@ async function fireDue(s) {
 }
 
 async function checkTorn(s) {
-  const d = await torn('user?selections=travel,education,notifications,events,bars,cooldowns');
+  const d = await torn('user?selections=travel,education,notifications,bars,cooldowns');
 
   const t = d.travel || {};
   s.away = t.time_left > 0 || Boolean(t.destination && t.destination !== 'Torn');
@@ -141,7 +141,19 @@ async function checkTorn(s) {
     s.attackError = why;
   }
 
-  const events = (d.events || []).slice().sort((a, b) => a.timestamp - b.timestamp);
+  // Torn limits how many event records can be read in a day, so ask only for new ones
+  let feed;
+  try {
+    feed = await torn('user/events?limit=25' + (s.lastEvent ? '&from=' + s.lastEvent : ''));
+    s.eventError = '';
+  } catch (e) {
+    const why = String(e.message).split(TORN_KEY).join('***');
+    console.log(why);
+    if (s.eventError !== why) await send('⚠️ Cannot read your events: ' + why);
+    s.eventError = why;
+    return;
+  }
+  const events = Object.values(feed.events || {}).sort((a, b) => a.timestamp - b.timestamp);
   if (!events.length) return;
   if (s.lastEvent) {
     const fresh = events.filter(e => e.timestamp >= s.lastEvent && !s.seen.includes(e.id)).slice(-10);
@@ -173,7 +185,9 @@ async function checkTorn(s) {
 
 // Attacks on you. The first run also reports any from the last 24 hours.
 async function checkAttacks(s, life) {
-  const res = await fetch('https://api.torn.com/user/?selections=basic,attacks&key=' + TORN_KEY);
+  // Only attacks since shortly before the last good check (the overlap catches long fights)
+  const checked = now(), from = (s.attackChecked || checked - 86400) - 900;
+  const res = await fetch('https://api.torn.com/user/?selections=basic,attacks&limit=25&from=' + from + '&key=' + TORN_KEY);
   const d = await res.json();
   if (d.error) throw new Error('Torn (attacks): ' + d.error.error);
   if (!d.player_id || !d.attacks) throw new Error('Torn (attacks): no attack list returned');
@@ -193,6 +207,7 @@ async function checkAttacks(s, life) {
       (a.by ? (await attackerNote(a.by) || '\nhttps://www.torn.com/profiles.php?XID=' + a.by) : ''), ATTACK_HOURS);
     done.push(a.id);
   }
+  s.attackChecked = checked;
   s.attacks = done.slice(-50);
   s.lastAttack = fresh.length ? fresh[fresh.length - 1].at : since;
   s.attackError = '';
