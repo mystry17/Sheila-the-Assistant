@@ -23,12 +23,12 @@ const BUTTONS = {
 const MENU = [
   ['next', 'What to do now'], ['foreign', 'Profitable foreign stock'], ['best', 'Most profitable flights'],
   ['overnight', '8 hour sleep picks'], ['flights', 'Flight times'], ['watching', 'Your fly-now alerts'],
-  ['filter', 'Wallet filter on or off'], ['budget', 'Your own budget, e.g. /budget 500k'],
-  ['targets', 'Fair fight targets'], ['level', 'Leveling targets'], ['ff', 'Check a player, e.g. /ff 1234567'],
-  ['hunt', 'Bounties you can claim now'], ['bountymin', 'Lowest bounty, e.g. /bountymin 500k'],
-  ['bountyff', 'Highest fair fight, e.g. /bountyff 2'], ['report', 'Daily summary'], ['stats', 'Bars and stats'],
+  ['filter', 'Wallet filter on or off'], ['budget', 'Your own budget (add amount)'],
+  ['targets', 'Fair fight targets'], ['level', 'Leveling targets'], ['ff', 'Check a player (add ID)'],
+  ['hunt', 'Bounties you can claim now'], ['bountymin', 'Lowest bounty (add amount)'],
+  ['bountyff', 'Highest fair fight (add number)'], ['report', 'Daily summary'], ['stats', 'Bars and stats'],
   ['skills', 'Crime and other skills'], ['networth', 'Where your money is'], ['list', 'Show countdowns'],
-  ['timer', 'New countdown, e.g. /timer 2h30m Auction'], ['clear', 'Remove your own timers'],
+  ['timer', 'New countdown (add time)'], ['clear', 'Remove your own timers'],
   ['history', 'Hours before messages are deleted'], ['data', 'Stock history collected'], ['help', 'Bring back the buttons']
 ];
 
@@ -479,6 +479,7 @@ async function commands(s, updates) {
         : '🧹 Auto-delete is off. Turn it on with /history 3.');
     } else if (isStart(m)) {
       intro = '';
+      await setMenu();   // also refreshes the / list after an update
       await send(welcome(), 0, true);
     } else if ((r = text.match(/^\/(budget|timer|bountymin|bountyff)$/i))) {
       const how = { budget: '/budget 500k', timer: '/timer 2h30m Auction ends', bountymin: '/bountymin 500k', bountyff: '/bountyff 2' };
