@@ -1258,11 +1258,17 @@ async function networthText() {
   });
 }
 
+// Skills that don't come from crimes; everything else is listed under Crimes
+const OTHER_SKILLS = ['hunting', 'racing', 'reviving'];
+
 async function skillsText() {
-  return part('🧠 Skills', async () => {
-    const list = (await torn('user/skills')).skills || [];
-    return Object.values(list).map(x => x.name + ': ' + x.level).join('\n') || 'None';
-  });
+  let all;
+  const load = async () => all || (all = Object.values((await torn('user/skills')).skills || []));
+  const rows = other => async () => (await load())
+    .filter(x => OTHER_SKILLS.includes(String(x.name).toLowerCase()) === other)
+    .sort((a, b) => b.level - a.level)
+    .map(x => x.name + ': ' + x.level).join('\n') || 'None';
+  return [await part('🧠 Crimes', rows(false)), await part('🎯 Other', rows(true))].join('\n\n');
 }
 
 function left(at) {
