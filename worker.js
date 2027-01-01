@@ -5,18 +5,40 @@ let lastWallet = Infinity;
 let FFS_KEY = '';   // a separate Torn key, registered with FFScouter
 let BUDGET;   // undefined: use the wallet, 'all': no filter, number: your own amount
 
-// Button label -> the command it runs. Two buttons per row.
+// Button label -> the command it runs, grouped by row: the first button has
+// its own row, then two to a row.
 const BUTTONS = {
-  '🎯 Next move': '/next', '💰 Best flights': '/best',
+  '🎯 Next move': '/next',
+  '🌍 Foreign stock': '/foreign', '💰 Best flights': '/best',
   '😴 Overnight': '/overnight', '✈️ Flight times': '/flights',
-  '🌍 Foreign stock': '/foreign', '👀 Watching': '/watching',
-  '👛 Wallet filter': '/filter', '📊 My stats': '/stats', '🏦 Networth': '/networth',
+  '👀 Watching': '/watching', '👛 Wallet filter': '/filter',
   '⚔️ Targets': '/targets', '📈 Level targets': '/level',
-  '💵 Bounty hunt': '/hunt',
-  '🧠 Skills': '/skills', '⏰ Countdowns': '/list',
-  '📋 Report': '/report', '❓ Help': '/help',
+  '💵 Bounty hunt': '/hunt', '📋 Report': '/report',
+  '📊 My stats': '/stats', '🧠 Skills': '/skills',
+  '🏦 Networth': '/networth', '⏰ Countdowns': '/list',
   '⏱ 30m timer': '/timer 30m Timer', '⏱ 1h timer': '/timer 1h Timer'
 };
+
+// The list Telegram shows when you type / or tap the menu button
+const MENU = [
+  ['next', 'What to do now'], ['foreign', 'Profitable foreign stock'], ['best', 'Most profitable flights'],
+  ['overnight', '8 hour sleep picks'], ['flights', 'Flight times'], ['watching', 'Your fly-now alerts'],
+  ['filter', 'Wallet filter on or off'], ['budget', 'Your own budget, e.g. /budget 500k'],
+  ['targets', 'Fair fight targets'], ['level', 'Leveling targets'], ['ff', 'Check a player, e.g. /ff 1234567'],
+  ['hunt', 'Bounties you can claim now'], ['bountymin', 'Lowest bounty, e.g. /bountymin 500k'],
+  ['bountyff', 'Highest fair fight, e.g. /bountyff 2'], ['report', 'Daily summary'], ['stats', 'Bars and stats'],
+  ['skills', 'Crime and other skills'], ['networth', 'Where your money is'], ['list', 'Show countdowns'],
+  ['timer', 'New countdown, e.g. /timer 2h30m Auction'], ['clear', 'Remove your own timers'],
+  ['history', 'Hours before messages are deleted'], ['data', 'Stock history collected'], ['help', 'Bring back the buttons']
+];
+
+async function setMenu() {
+  try {
+    await tg('setMyCommands', { commands: MENU.map(m => ({ command: m[0], description: m[1] })) });
+  } catch (e) {
+    console.log(String(e.message).split(TG_TOKEN).join('***'));
+  }
+}
 
 const RENT_WARN_DAYS = 3;
 const CAPACITY = 18;
@@ -440,6 +462,9 @@ async function commands(s, updates) {
       const hours = s.keep === undefined ? KEEP_HOURS : s.keep;
       await send(hours ? '🧹 Chat messages are deleted after ' + hours + ' h. Change with /history 2 or /history off.'
         : '🧹 Auto-delete is off. Turn it on with /history 3.');
+    } else if ((r = text.match(/^\/(budget|timer|bountymin|bountyff)$/i))) {
+      const how = { budget: '/budget 500k', timer: '/timer 2h30m Auction ends', bountymin: '/bountymin 500k', bountyff: '/bountyff 2' };
+      await send('Add a value, like this: ' + how[r[1].toLowerCase()]);
     } else if (text === '/data') {
       await send(s.recorded ? '🗃 ' + s.recorded + ' stock events recorded since ' + new Date(s.since * 1000).toISOString().slice(0, 10) + '. The last ' + HISTORY_DAYS + ' days are kept.'
         : '🗃 Nothing recorded yet. Give it a few minutes.');
@@ -1276,7 +1301,7 @@ async function cleanChat(s) {
 
 // The buttons go out only with /help, /start and first setup. Attaching them to
 // every message would make them pop open again each time.
-const KEYBOARD = 2;         // raise this to send everyone the buttons again
+const KEYBOARD = 3;         // raise this to send everyone the buttons and menu again
 
 async function send(text, hold, withButtons) {
   if (intro) { text = intro + '\n\n' + text; intro = ''; }
@@ -1284,7 +1309,7 @@ async function send(text, hold, withButtons) {
   if (withButtons) {
     message.reply_markup = {
       keyboard: Object.keys(BUTTONS).reduce((rows, label, i) => {
-        if (i % 2 === 0) rows.push([]);
+        if (i === 0 || i % 2 === 1) rows.push([]);
         rows[rows.length - 1].push({ text: label });
         return rows;
       }, []),
@@ -1402,7 +1427,8 @@ export class Sheila {
     const s = { timers: {}, offset: update.update_id + 1, keys: KEYBOARD };
     await store.put('chat', CHAT);
     remember(update.message.message_id, update.message.date);
-    await send('Sheila is online. Send /help for commands.', 0, true);
+    await setMenu();
+    await send('Sheila is online. Type / to see every command.', 0, true);
     return s;
   }
 
@@ -1471,7 +1497,8 @@ export class Sheila {
     BUDGET = s.budget;
     try {
       if (s.keys !== KEYBOARD) {
-        await send('⌨️ The buttons now fold away after you tap one. Open them with the keyboard icon in the message box.', 0, true);
+        await setMenu();
+        await send('⌨️ New button layout. Type / or tap Menu to see every command.', 0, true);
         s.keys = KEYBOARD;
       }
       await tick(s);

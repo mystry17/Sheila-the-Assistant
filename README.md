@@ -42,6 +42,8 @@ Sheila talks with a cool, cheeky tone, including a short remark before any list.
 
 ## Buttons and commands
 
+Type `/` or tap **Menu** in Telegram to see every command. Sheila sets this list up herself.
+
 | Command | Shows |
 |---|---|
 | `/next` | What to do now (gym, crimes, refills, organized crime, rent, bounty, watched restocks, best flight), as a short briefing written by AI |
@@ -68,7 +70,7 @@ Sheila talks with a cool, cheeky tone, including a short remark before any list.
 | `/list` | Running countdowns |
 | `/timer 2h30m Auction ends` | Your own countdown |
 | `/clear` | Removes your own timers |
-| `/help` | Command list |
+| `/help` | Command list, and brings back the buttons |
 
 At Torn, the wallet filter and every "bring" amount include the flight ticket (standard and airstrip), so you can still fill your load. Once you have left, the ticket is already paid.
 
