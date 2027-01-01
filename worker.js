@@ -362,23 +362,23 @@ async function dailyReport(s) {
 // Telegram commands, for auctions and anything else
 // What she says before showing something you asked for
 const INTROS = {
-  foreign: ['Shopping list. Try not to buy the souvenirs.', 'Here\'s what\'s worth the airfare.'],
-  best: ['The money runs this way.', 'Ranked by profit. You\'re welcome.'],
-  overnight: ['Sleep. The plane does the work.', 'Something to earn while you snore.'],
-  flights: ['Flight times. No, I can\'t make them shorter.', 'How long you\'ll be stuck in a seat.'],
-  next: ['Since you asked, do this.', 'Pay attention. In this order.'],
-  watching: ['Your little obsessions.', 'Here\'s what I\'m keeping an eye on.'],
-  restocks: ['The receipts.', 'What I\'ve seen so far.'],
-  targets: ['Found you a fair fight. Don\'t embarrass us.', 'Candidates. Check them before you swing.'],
-  level: ['Easy ones. No bragging.', 'Experience, delivered.'],
-  hunt: ['Money with legs.', 'Someone wants these people hurt. Get paid.'],
-  ff: ['Let\'s see who this is.', 'I looked them up.'],
-  report: ['The damage, summarised.', 'Your day, on one page.'],
-  stats: ['You, in numbers.', 'Here. Try not to stare.'],
-  networth: ['Counting your money. Again.', 'Everything you own, such as it is.'],
-  skills: ['Your talents, all of them.', 'What you\'re allegedly good at.'],
-  list: ['On the clock.', 'What you asked me to remember.'],
-  help: ['Fine. Once more, slowly.', 'What I can do. Which is more than you think.']
+  foreign: ['Here\'s what\'s worth the airfare.', 'These are worth packing for.', 'Abroad, and actually profitable.'],
+  best: ['Here\'s where the money is.', 'Your most profitable flights, as requested.', 'Fly these. Thank me later.'],
+  overnight: ['Going to bed? Fly one of these first.', 'Sleep well. These keep you earning.', 'Pick one, then get some sleep.'],
+  flights: ['Flight times. Choose your suffering.', 'Here\'s how long you\'ll be stuck in a seat.', 'Planning a getaway? Check the hours.'],
+  next: ['Here\'s your to-do list.', 'Right, this needs doing.', 'Listen, I\'ll only say it once.'],
+  watching: ['Here\'s what I\'m keeping an eye on.', 'Here\'s what\'s on my radar.', 'Still watching these, as instructed.'],
+  restocks: ['What I\'ve seen so far.', 'Here\'s the restock record.', 'Every restock I\'ve caught.'],
+  targets: ['Found you a fair fight.', 'Candidates. Check them before you swing.', 'These ones are your size.'],
+  level: ['Easy ones. No bragging.', 'Experience, delivered.', 'A lesson for them, experience for you.'],
+  hunt: ['The hospital needs to pay you for sending these suckers.', 'Someone wants these people hurt. Get paid.', 'Fresh bounties. Go collect.'],
+  ff: ['Let\'s see who this is.', 'I looked them up.', 'Know before you swing.'],
+  report: ['The damage, summarised.', 'Your day, on one page.', 'Here\'s how you\'re doing.'],
+  stats: ['Here are your numbers.', 'Your condition, as requested.', 'Your stats. Room to grow.'],
+  networth: ['Counting your money. Again.', 'Everything you own, such as it is.', 'Here\'s where your money\'s sitting.'],
+  skills: ['Your talents, all of them.', 'What you\'re allegedly good at.', 'Here\'s what you\'ve picked up.'],
+  list: ['On the clock.', 'What you asked me to remember.', 'Your countdowns, as requested.'],
+  help: ['Fine. Once more, slowly.', 'What I can do. Which is more than you think.', 'Lost already? Here.']
 };
 let intro = '';             // goes on top of the next message she sends
 
@@ -1344,7 +1344,9 @@ async function cleanChat(s) {
 const KEYBOARD = 3;         // raise this to send everyone the buttons and menu again
 
 async function send(text, hold, withButtons) {
-  if (intro) { text = intro + '\n\n' + text; intro = ''; }
+  // One-line replies, such as "You are flying", need no opener
+  if (intro && text.includes('\n')) text = intro + '\n\n' + text;
+  intro = '';
   const message = { chat_id: CHAT, text: text };
   if (withButtons) {
     message.reply_markup = {
